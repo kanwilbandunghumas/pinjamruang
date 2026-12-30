@@ -698,6 +698,14 @@ const formatDateFullID = (dateStr) => {
   return `${DAYS_ID[d.getDay()]}, ${d.getDate()} ${MONTHS_ID[d.getMonth()]} ${d.getFullYear()}`;
 };
 
+const formatDateDDMMYYYY = (dateStr) => {
+  if (!dateStr || typeof dateStr !== 'string') return '';
+  const parts = dateStr.split('-');
+  if (parts.length !== 3) return '';
+  const [y, m, d] = parts;
+  return `${d}/${m}/${y}`;
+};
+
 const toTimestamp = (dateStr, timeStr) => {
   if (!dateStr || !timeStr) return 0;
   const [y, m, d] = String(dateStr).split('-').map(Number);
@@ -826,6 +834,9 @@ const getStartSlotStatus = (dateStr, timeStr, roomId, bookings) => {
   if (timeStr === '21:00') {
     return { locked: true, reason: 'Tutup Operasional' };
   }
+  if (!roomId) {
+    return { locked: true, reason: 'Pilih ruangan dahulu' };
+  }
   if (!dateStr) {
     return { locked: true, reason: 'Pilih tanggal dahulu' };
   }
@@ -843,6 +854,9 @@ const getStartSlotStatus = (dateStr, timeStr, roomId, bookings) => {
 };
 
 const getEndSlotStatus = (endDateStr, endTimeStr, startDateStr, startTimeStr, roomId, bookings) => {
+  if (!roomId) {
+    return { locked: true, reason: 'Pilih ruangan dahulu' };
+  }
   if (!endDateStr) {
     return { locked: true, reason: 'Pilih tanggal dahulu' };
   }
@@ -1146,6 +1160,128 @@ class AppErrorBoundary extends React.Component {
 // ==========================================
 // 5. CUSTOM ZOOM-STYLE TIME PICKER COMPONENT
 // ==========================================
+const DatePickerField = ({ value, onChange, minDate, label }) => {
+  const [open, setOpen] = useState(false);
+  const [viewDate, setViewDate] = useState(() => parseDateStr(value));
+  const containerRef = useRef(null);
+
+  useEffect(() => {
+    if (open) {
+      setViewDate(parseDateStr(value));
+    }
+  }, [open, value]);
+
+  useEffect(() => {
+    const handleOutside = (e) => {
+      if (containerRef.current && !containerRef.current.contains(e.target)) {
+        setOpen(false);
+      }
+    };
+    if (open) {
+      document.addEventListener('mousedown', handleOutside);
+    }
+    return () => document.removeEventListener('mousedown', handleOutside);
+  }, [open]);
+
+  const gridDays = useMemo(
+    () => getMonthGridDays(viewDate.getFullYear(), viewDate.getMonth()),
+    [viewDate]
+  );
+
+  return (
+    <div ref={containerRef} className={`relative w-full ${open ? 'z-30' : 'z-10'}`}>
+      <button
+        type="button"
+        onClick={() => setOpen((o) => !o)}
+        aria-expanded={open}
+        aria-haspopup="dialog"
+        aria-label={label}
+        className={`w-full px-3 py-2.5 text-sm bg-white border rounded-lg flex items-center justify-between text-slate-800 cursor-pointer transition-all focus:outline-none focus:ring-2 ${
+          open
+            ? 'border-[#1D63DC] ring-2 ring-blue-100'
+            : 'border-slate-300 hover:border-slate-400 focus:ring-blue-100 focus:border-[#1D63DC]'
+        }`}
+      >
+        <span className={value ? 'font-semibold text-slate-800' : 'text-slate-400'}>
+          {value ? formatDateDDMMYYYY(value) : 'dd/mm/yyyy'}
+        </span>
+        <Calendar className="w-4 h-4 text-slate-400 shrink-0" />
+      </button>
+
+      {open && (
+        <div
+          role="dialog"
+          aria-label={label}
+          className="absolute left-0 mt-1.5 w-64 bg-white border border-slate-200 rounded-xl shadow-xl p-3 z-40"
+        >
+          <div className="flex items-center justify-between mb-2">
+            <button
+              type="button"
+              onClick={() =>
+                setViewDate((d) => new Date(d.getFullYear(), d.getMonth() - 1, 1))
+              }
+              className="p-1 rounded-md hover:bg-slate-100 text-slate-600 cursor-pointer"
+              aria-label="Bulan sebelumnya"
+            >
+              <ChevronLeft className="w-4 h-4" />
+            </button>
+            <span className="text-xs font-bold text-slate-800">
+              {MONTHS_ID[viewDate.getMonth()]} {viewDate.getFullYear()}
+            </span>
+            <button
+              type="button"
+              onClick={() =>
+                setViewDate((d) => new Date(d.getFullYear(), d.getMonth() + 1, 1))
+              }
+              className="p-1 rounded-md hover:bg-slate-100 text-slate-600 cursor-pointer"
+              aria-label="Bulan berikutnya"
+            >
+              <ChevronRight className="w-4 h-4" />
+            </button>
+          </div>
+
+          <div className="grid grid-cols-7 gap-0.5 text-center mb-1">
+            {MINI_CAL_DAYS.map((d, idx) => (
+              <span key={idx} className="text-[10px] font-semibold text-slate-400">
+                {d}
+              </span>
+            ))}
+          </div>
+
+          <div className="grid grid-cols-7 gap-0.5 text-center">
+            {gridDays.slice(0, 42).map((cell) => {
+              const isSelected = cell.dateStr === value;
+              const isDisabled = Boolean(minDate && cell.dateStr < minDate);
+              return (
+                <button
+                  key={cell.dateStr}
+                  type="button"
+                  disabled={isDisabled}
+                  onClick={() => {
+                    onChange(cell.dateStr);
+                    setOpen(false);
+                  }}
+                  className={`h-7 rounded-md text-[11px] font-medium transition-colors flex items-center justify-center ${
+                    isSelected
+                      ? 'bg-[#1D63DC] text-white font-bold cursor-pointer'
+                      : isDisabled
+                      ? 'text-slate-200 cursor-not-allowed'
+                      : cell.isCurrentMonth
+                      ? 'text-slate-700 hover:bg-blue-50 hover:text-[#1D63DC] cursor-pointer'
+                      : 'text-slate-300 hover:bg-slate-100 cursor-pointer'
+                  }`}
+                >
+                  {cell.date.getDate()}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};
+
 const TimeSlotPicker = ({
   label,
   value,
@@ -1502,8 +1638,8 @@ function PinjamRuangApp() {
   const [formData, setFormData] = useState({
     picName: '',
     picPhone: '',
-    division: DIVISIONS[0],
-    roomId: ROOMS[0].id,
+    division: '',
+    roomId: '',
     title: '',
     startDate: todayStr,
     startTime: '',
@@ -1559,16 +1695,16 @@ function PinjamRuangApp() {
   };
 
   // Open Booking Modal with smart defaults
-  const openBookingModal = ({ roomId = ROOMS[0].id, dateStr = todayStr, startTime = '' } = {}) => {
-    const safeRoomId = ROOM_MAP[roomId] ? roomId : ROOMS[0].id;
-    let defaultStart = startTime;
+  const openBookingModal = ({ roomId = '', dateStr = todayStr, startTime = '' } = {}) => {
+    const safeRoomId = roomId && ROOM_MAP[roomId] ? roomId : '';
+    let defaultStart = safeRoomId ? startTime : '';
     let defaultEnd = '';
 
-    if (defaultStart) {
+    if (safeRoomId && defaultStart) {
       const startStatus = getStartSlotStatus(dateStr, defaultStart, safeRoomId, bookings);
       if (startStatus.locked) defaultStart = '';
     }
-    if (defaultStart) {
+    if (safeRoomId && defaultStart) {
       const candidateEnd = TIME_SLOTS.find(
         (t) => !getEndSlotStatus(dateStr, t, dateStr, defaultStart, safeRoomId, bookings).locked
       );
@@ -1578,7 +1714,7 @@ function PinjamRuangApp() {
     setFormData({
       picName: '',
       picPhone: '',
-      division: DIVISIONS[0],
+      division: '',
       roomId: safeRoomId,
       title: '',
       startDate: dateStr,
@@ -1596,6 +1732,14 @@ function PinjamRuangApp() {
 
   const handleRoomChange = (newRoomId) => {
     setFormData((prev) => {
+      if (!newRoomId) {
+        return {
+          ...prev,
+          roomId: '',
+          startTime: '',
+          endTime: '',
+        };
+      }
       let nextStart = prev.startTime;
       let nextEnd = prev.endTime;
       if (nextStart && getStartSlotStatus(prev.startDate, nextStart, newRoomId, bookings).locked) {
@@ -1615,7 +1759,7 @@ function PinjamRuangApp() {
         endTime: nextEnd,
       };
     });
-    setFormErrors((err) => ({ ...err, time: undefined }));
+    setFormErrors((err) => ({ ...err, roomId: undefined, time: undefined }));
   };
 
   const handleStartDateChange = (newStartDate) => {
@@ -1693,6 +1837,15 @@ function PinjamRuangApp() {
       errors.picPhone = 'Nomor WhatsApp wajib diisi.';
     } else if (!isValidIndonesianPhone(formData.picPhone)) {
       errors.picPhone = 'Format nomor tidak valid (contoh: +62 812-3456-7890 atau 081234567890).';
+    }
+    if (!formData.division) {
+      errors.division = 'Unit Kerja wajib dipilih.';
+    }
+    if (!formData.roomId) {
+      errors.roomId = 'Ruangan yang dipinjam wajib dipilih.';
+    }
+    if (!formData.title.trim()) {
+      errors.title = 'Keperluan rapat wajib diisi.';
     }
     if (!/^[0-9]{4,6}$/.test(formData.cancelPin)) {
       errors.cancelPin = 'PIN pembatalan wajib diisi (4–6 angka).';
@@ -3919,15 +4072,28 @@ function PinjamRuangApp() {
                   </label>
                   <select
                     value={formData.division}
-                    onChange={(e) => setFormData((p) => ({ ...p, division: e.target.value }))}
-                    className="w-full px-3 py-2.5 text-sm bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-100 focus:border-[#1D63DC]"
+                    onChange={(e) => {
+                      setFormData((p) => ({ ...p, division: e.target.value }));
+                      setFormErrors((err) => ({ ...err, division: undefined }));
+                    }}
+                    className={`w-full px-3 py-2.5 text-sm bg-white border rounded-lg focus:outline-none focus:ring-2 ${
+                      !formData.division ? 'text-slate-400' : 'text-slate-800'
+                    } ${
+                      formErrors.division
+                        ? 'border-red-400 focus:ring-red-200'
+                        : 'border-slate-300 focus:ring-blue-100 focus:border-[#1D63DC]'
+                    }`}
                   >
+                    <option value="">-- Pilih Unit Kerja --</option>
                     {DIVISIONS.map((div) => (
-                      <option key={div} value={div}>
+                      <option key={div} value={div} className="text-slate-800">
                         {div}
                       </option>
                     ))}
                   </select>
+                  {formErrors.division && (
+                    <p className="text-xs text-red-600 mt-1">{formErrors.division}</p>
+                  )}
                 </div>
 
                 <div>
@@ -3937,38 +4103,60 @@ function PinjamRuangApp() {
                   <div className="relative flex items-center">
                     <span
                       className="w-3 h-3 rounded-full absolute left-3 pointer-events-none"
-                      style={{ backgroundColor: ROOM_MAP[formData.roomId]?.color }}
+                      style={{
+                        backgroundColor: ROOM_MAP[formData.roomId]?.color || '#CBD5E1',
+                      }}
                     />
                     <select
                       value={formData.roomId}
                       onChange={(e) => handleRoomChange(e.target.value)}
-                      className="w-full pl-8 pr-3 py-2.5 text-sm bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-100 focus:border-[#1D63DC]"
+                      className={`w-full pl-8 pr-3 py-2.5 text-sm bg-white border rounded-lg focus:outline-none focus:ring-2 ${
+                        !formData.roomId ? 'text-slate-400' : 'text-slate-800'
+                      } ${
+                        formErrors.roomId
+                          ? 'border-red-400 focus:ring-red-200'
+                          : 'border-slate-300 focus:ring-blue-100 focus:border-[#1D63DC]'
+                      }`}
                     >
+                      <option value="">-- Pilih Ruangan --</option>
                       {ROOMS.map((r) => (
-                        <option key={r.id} value={r.id}>
+                        <option key={r.id} value={r.id} className="text-slate-800">
                           {r.fullName} · {r.capacity} Orang
                         </option>
                       ))}
                     </select>
                   </div>
+                  {formErrors.roomId && (
+                    <p className="text-xs text-red-600 mt-1">{formErrors.roomId}</p>
+                  )}
                 </div>
               </div>
 
               {/* Row 3: Keperluan Rapat */}
               <div>
                 <label className="block text-xs font-bold text-slate-700 mb-1.5">
-                  Keperluan Rapat <span className="text-slate-400 font-normal">(Opsional)</span>
+                  Keperluan Rapat <span className="text-red-500">*</span>
                 </label>
                 <div className="relative">
                   <FileText className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
                   <input
                     type="text"
                     value={formData.title}
-                    onChange={(e) => setFormData((p) => ({ ...p, title: e.target.value }))}
+                    onChange={(e) => {
+                      setFormData((p) => ({ ...p, title: e.target.value }));
+                      setFormErrors((err) => ({ ...err, title: undefined }));
+                    }}
                     placeholder="Contoh: Rapat Koordinasi Mingguan"
-                    className="w-full pl-9 pr-3 py-2.5 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-100 focus:border-[#1D63DC]"
+                    className={`w-full pl-9 pr-3 py-2.5 text-sm border rounded-lg focus:outline-none focus:ring-2 ${
+                      formErrors.title
+                        ? 'border-red-400 focus:ring-red-200'
+                        : 'border-slate-300 focus:ring-blue-100 focus:border-[#1D63DC]'
+                    }`}
                   />
                 </div>
+                {formErrors.title && (
+                  <p className="text-xs text-red-600 mt-1">{formErrors.title}</p>
+                )}
               </div>
 
               {/* Row 4: Waktu Mulai Peminjaman */}
@@ -3982,11 +4170,10 @@ function PinjamRuangApp() {
                       <label className="block text-[11px] font-semibold text-slate-500 mb-1">
                         Tanggal
                       </label>
-                      <input
-                        type="date"
+                      <DatePickerField
+                        label="Tanggal Mulai Peminjaman"
                         value={formData.startDate}
-                        onChange={(e) => handleStartDateChange(e.target.value)}
-                        className="w-full px-3 py-2.5 text-sm bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-100 focus:border-[#1D63DC]"
+                        onChange={handleStartDateChange}
                       />
                       <p className="text-[11px] text-slate-400 mt-1">
                         {formatDateLongID(formData.startDate)}
@@ -4021,12 +4208,11 @@ function PinjamRuangApp() {
                       <label className="block text-[11px] font-semibold text-slate-500 mb-1">
                         Tanggal
                       </label>
-                      <input
-                        type="date"
-                        min={formData.startDate}
+                      <DatePickerField
+                        label="Tanggal Akhir Peminjaman"
                         value={formData.endDate}
-                        onChange={(e) => handleEndDateChange(e.target.value)}
-                        className="w-full px-3 py-2.5 text-sm bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-100 focus:border-[#1D63DC]"
+                        minDate={formData.startDate}
+                        onChange={handleEndDateChange}
                       />
                       <p className="text-[11px] text-slate-400 mt-1">
                         {formatDateLongID(formData.endDate)}
